@@ -36,3 +36,7 @@ class FeedbackError(SimAlError):
 
 class AudioValidationError(SimAlError):
     """Raised when uploaded audio is invalid."""
+
+
+class PersonaError(SimAlError):
+    """Raised when persona response generation fails."""
