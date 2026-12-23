@@ -37,7 +37,7 @@ async def main():
         session_manager=sessions,
     )
 
-    session = sessions.create_session(seed=42)
+    session = sessions.create_session(seed=1)
 
     total_tokens = 0
     total_latency = 0.0
