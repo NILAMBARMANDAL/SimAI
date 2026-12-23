@@ -225,11 +225,131 @@ class EmotionConfig(BaseConfig):
 # ============================================================
 
 
+Probability = Annotated[
+    float,
+    Field(ge=0.0, le=1.0),
+]
+
+
+class RecallErrorDistribution(BaseConfig):
+    """Probability distribution for imperfect recall."""
+
+    uncertain: Probability
+    partial: Probability
+    confused: Probability
+    forgotten: Probability
+
+    @model_validator(mode="after")
+    def validate_distribution(
+        self,
+    ) -> "RecallErrorDistribution":
+
+        total = self.uncertain + self.partial + self.confused + self.forgotten
+
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError("Recall error probabilities must sum to 1.0")
+
+        return self
+
+
+class MemoryStrengthConfig(BaseConfig):
+    """Initial recall strength by memory category."""
+
+    student_name: Probability
+    promise: Probability
+    concern: Probability
+    preference: Probability
+
+    agreed_action: Literal[1.0]
+    refusal: Literal[1.0]
+
+
+class RecallConfig(BaseConfig):
+    """Configuration for simulated memory recall."""
+
+    enabled: bool
+
+    initial_strength: Probability
+
+    minimum_strength: Probability
+
+    maximum_strength: Probability
+
+    reinforcement_increment: float = Field(
+        gt=0.0,
+        le=1.0,
+    )
+
+    decay_per_turn: Probability
+
+    decay_after_turns: NonNegativeInt
+
+    forgetfulness_cooldown: NonNegativeInt
+
+    max_error_probability: Probability
+
+    guaranteed_recall_after_reminder: bool
+
+    error_distribution: RecallErrorDistribution
+
+    protected_memory_types: list[
+        Literal[
+            "refusal",
+            "agreed_action",
+        ]
+    ] = Field(min_length=2)
+
+    initial_strength_by_type: MemoryStrengthConfig
+
+    @model_validator(mode="after")
+    def validate_recall_settings(
+        self,
+    ) -> "RecallConfig":
+
+        if self.minimum_strength >= self.maximum_strength:
+            raise ValueError("Minimum strength must be smaller than maximum strength")
+
+        if not (
+            self.minimum_strength <= self.initial_strength <= self.maximum_strength
+        ):
+            raise ValueError(
+                "Initial strength must be within the configured strength limits"
+            )
+
+        required_protected_types = {
+            "refusal",
+            "agreed_action",
+        }
+
+        if not required_protected_types.issubset(self.protected_memory_types):
+            raise ValueError("Refusals and agreed actions must remain protected")
+
+        ordinary_strengths = {
+            "student_name": (self.initial_strength_by_type.student_name),
+            "promise": (self.initial_strength_by_type.promise),
+            "concern": (self.initial_strength_by_type.concern),
+            "preference": (self.initial_strength_by_type.preference),
+        }
+
+        for memory_type, strength in ordinary_strengths.items():
+            if not (self.minimum_strength <= strength <= self.maximum_strength):
+                raise ValueError(f"Invalid initial recall strength for {memory_type}")
+
+        return self
+
+
 class MemoryConfig(BaseConfig):
+    """Configuration for session-based memory."""
+
     max_recent_turns: PositiveInt
+
     max_summary_characters: PositiveInt
 
+    max_memories: PositiveInt
+
     remember: list[str] = Field(min_length=1)
+
+    recall: RecallConfig
 
 
 # ============================================================
