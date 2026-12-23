@@ -27,18 +27,25 @@ class SessionContext:
 
     is_paused: bool = False
 
+    pending_check_in: bool = False
+
+    simulation_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
     @property
     def session_id(self) -> UUID:
+        """Return the unique session identifier."""
 
         return self.memory_manager.memory.session_id
 
     @property
     def created_at(self) -> datetime:
+        """Return the session creation timestamp."""
 
         return self.memory_manager.memory.created_at
 
     @property
     def last_activity(self) -> datetime:
+        """Return the most recent activity timestamp."""
 
         return self.memory_manager.memory.last_activity
 
