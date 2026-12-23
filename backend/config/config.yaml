@@ -1,0 +1,55 @@
+app:
+  name: SimAI
+  version: "0.1.0"
+  environment: development
+  debug: false
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+
+frontend:
+  allowed_origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+
+logging:
+  level: INFO
+  log_dir: logs
+  max_bytes: 5242880
+  backup_count: 3
+
+llm:
+  provider: google
+  model: gemini-3.1-flash-lite
+
+speech_to_text:
+  provider: groq
+  model: null
+  language: en
+
+text_to_speech:
+  provider: null
+  voice_id: null
+  voice_gender: female
+  allow_voice_switching: false
+  allow_system_voice_fallback: false
+  fallback_mode: text_only
+
+session:
+  storage: memory
+  timeout_minutes: 30
+  max_sessions: 100
+
+audio:
+  max_duration_seconds: 60
+  max_file_size_mb: 10
+  allowed_formats:
+    - wav
+    - mp3
+    - webm
+
+privacy:
+  store_audio: false
+  persist_transcripts: false
+  log_conversation_content: false
