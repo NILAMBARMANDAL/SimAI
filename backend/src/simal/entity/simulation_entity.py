@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from simal.entity.feedback_entity import FeedbackResult
 from simal.entity.persona_entity import PersonaResult
 from simal.entity.safety_entity import SafetyAction, SafetyDecision
 
@@ -47,42 +48,50 @@ class SimulationResult(BaseModel):
 
     persona_result: PersonaResult | None = None
 
+    feedback: FeedbackResult | None = None
+
     latency_seconds: float = Field(
         ge=0,
     )
 
+    # ========================================================
+    # Response Properties
+    # ========================================================
+
     @property
     def is_margaret_response(self) -> bool:
-        """Check whether Margaret generated the response."""
-
         return self.response_source == ResponseSource.MARGARET
 
     @property
     def requires_trainer(self) -> bool:
-        """Check whether trainer guidance is required."""
-
         return self.safety.requires_trainer
 
     @property
     def can_continue(self) -> bool:
-        """Check whether normal conversation can continue."""
-
         return self.status == SimulationStatus.ACTIVE
 
     @property
     def requires_confirmation(self) -> bool:
-        """Check whether student confirmation is pending."""
-
         return self.status == SimulationStatus.CHECK_IN
 
     @property
     def is_resumed(self) -> bool:
-        """Check whether a pending check-in was resolved."""
-
         return self.safety.action == SafetyAction.RESUME
 
+    @property
+    def has_feedback(self) -> bool:
+        return self.feedback is not None
+
+    @property
+    def is_completed(self) -> bool:
+        return self.status == SimulationStatus.TERMINATED
+
+    # ========================================================
+    # Validation
+    # ========================================================
+
     @model_validator(mode="after")
-    def validate_simulation_result(self):
+    def validate_simulation_result(self) -> "SimulationResult":
         """Prevent inconsistent simulation responses."""
 
         if self.safety.allow_persona_response:
@@ -125,5 +134,14 @@ class SimulationResult(BaseModel):
 
             if self.status != expected_status:
                 raise ValueError("Simulation status conflicts with safety decision")
+
+        # Feedback must belong to a completed session.
+
+        if self.feedback is not None:
+            if self.status != SimulationStatus.TERMINATED:
+                raise ValueError("Feedback requires a terminated simulation")
+
+            if self.feedback.session_id != self.session_id:
+                raise ValueError("Feedback belongs to another session")
 
         return self
