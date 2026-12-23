@@ -274,8 +274,18 @@ def test_missing_tts_key(manager):
 
 
 def test_missing_voice_id(manager):
+    """Reject missing YAML and environment voice identifiers."""
 
-    with pytest.raises(ConfigurationError):
+    tts_config = manager.config.text_to_speech.model_copy(update={"voice_id": None})
+
+    manager.config = manager.config.model_copy(update={"text_to_speech": tts_config})
+
+    manager.settings = manager.settings.model_copy(update={"tts_voice_id": None})
+
+    with pytest.raises(
+        ConfigurationError,
+        match="voice ID is not configured",
+    ):
         manager.get_voice_id()
 
 
@@ -295,6 +305,7 @@ def test_valid_api_keys(config_root, monkeypatch):
 
 
 def test_configured_voice_id(config_root, monkeypatch):
+    """Accept an environment voice ID when YAML is unset."""
 
     monkeypatch.setenv(
         "TTS_VOICE_ID",
@@ -302,6 +313,10 @@ def test_configured_voice_id(config_root, monkeypatch):
     )
 
     manager = ConfigurationManager(config_root)
+
+    tts_config = manager.config.text_to_speech.model_copy(update={"voice_id": None})
+
+    manager.config = manager.config.model_copy(update={"text_to_speech": tts_config})
 
     assert manager.get_voice_id() == "test-margaret-voice"
 
