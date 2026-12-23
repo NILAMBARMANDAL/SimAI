@@ -21,7 +21,7 @@ logging:
 
 llm:
   provider: google
-  model: null
+  model: gemini-3.1-flash-lite
 
 speech_to_text:
   provider: groq
