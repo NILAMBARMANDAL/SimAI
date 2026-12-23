@@ -25,7 +25,7 @@ llm:
 
 speech_to_text:
   provider: groq
-  model: null
+  model: whisper-large-v3-turbo
   language: en
 
 text_to_speech:
