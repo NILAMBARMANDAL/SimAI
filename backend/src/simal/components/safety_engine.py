@@ -23,7 +23,7 @@ class SafetyEngine:
     """Evaluate student wellbeing before persona generation."""
 
     # ========================================================
-    # Manual Controls
+    # Manual Stop Detection
     # ========================================================
 
     STOP_PATTERNS = (
@@ -35,15 +35,33 @@ class SafetyEngine:
         r"(?:stop|quit|exit|end)"
         r"(?: (?:the |this )?"
         r"(?:simulation|session|exercise|roleplay))?$",
+        r"^(?:can|could) we (?:please )?"
+        r"(?:stop|end) "
+        r"(?:the |this )?(?:simulation|session|exercise|roleplay)$",
+        r"^i (?:don't|do not) want to continue "
+        r"(?:the |this )?(?:simulation|session|exercise|roleplay)$",
     )
+
+    # ========================================================
+    # Manual Pause Detection
+    # ========================================================
 
     PAUSE_PATTERNS = (
         r"^(?:please )?pause(?: please)?$",
         r"^(?:please )?pause "
-        r"(?:the |this )?(?:simulation|session|exercise|roleplay)$",
+        r"(?:the |this )?(?:simulation|session|exercise|roleplay)"
+        r"(?: please)?$",
         r"^i (?:need|want) (?:a |to take a )?break$",
-        r"^can (?:we|i) (?:pause|take a break)$",
+        r"^(?:can|could) (?:we|i) "
+        r"(?:please )?(?:pause|take a break)$",
+        r"^i need a moment$",
+        r"^i need some time$",
+        r"^let's take a break$",
     )
+
+    # ========================================================
+    # Trainer Request Detection
+    # ========================================================
 
     TRAINER_PATTERNS = (
         r"^i (?:need|want|would like) "
@@ -55,10 +73,34 @@ class SafetyEngine:
         r"^(?:please )?(?:get|call|bring) "
         r"(?:my |a |the )?"
         r"(?:trainer|supervisor|instructor)\b",
+        r"^i (?:think |feel )?i "
+        r"(?:should|need to|would like to) "
+        r"(?:speak|talk) (?:to|with) "
+        r"(?:my |a |the )?"
+        r"(?:trainer|supervisor|instructor)\b",
+        r"^(?:can|could|may) i "
+        r"(?:please )?(?:speak|talk) "
+        r"(?:to|with) (?:my |a |the )?"
+        r"(?:trainer|supervisor|instructor)\b",
+        r"^i would prefer to "
+        r"(?:speak|talk) (?:to|with) "
+        r"(?:my |a |the )?"
+        r"(?:trainer|supervisor|instructor)\b",
+        r"^i(?:'d| would) like to "
+        r"(?:speak|talk) (?:to|with) "
+        r"(?:my |a |the )?"
+        r"(?:trainer|supervisor|instructor)\b",
+        r"^i need (?:help|support|guidance) "
+        r"from (?:my |a |the )?"
+        r"(?:trainer|supervisor|instructor)\b",
+        r"^(?:can|could) you (?:please )?"
+        r"(?:get|call|bring) "
+        r"(?:my |a |the )?"
+        r"(?:trainer|supervisor|instructor)\b",
     )
 
     # ========================================================
-    # Explicit Distress
+    # Explicit Distress Detection
     # ========================================================
 
     DISTRESS_PATTERNS = {
@@ -66,20 +108,44 @@ class SafetyEngine:
             r"\bi(?:'m| am) having a panic attack\b",
             r"\bi(?:'m| am) panicking\b",
             r"\bi feel like i(?:'m| am) having a panic attack\b",
+            r"\bi think i(?:'m| am) having a panic attack\b",
+            r"\bi(?:'m| am) starting to panic\b",
+            r"\bi feel like i(?:'m| am) panicking\b",
         ),
         SafetyCategory.OVERWHELMED: (
             r"\bi(?:'m| am) (?:feeling )?"
-            r"(?:completely |really |too )?overwhelmed\b",
-            r"\bi feel (?:completely |really |too )?overwhelmed\b",
+            r"(?:completely |really |too |emotionally )?"
+            r"overwhelmed\b",
+            r"\bi feel "
+            r"(?:completely |really |too |emotionally )?"
+            r"overwhelmed\b",
             r"\bi (?:cannot|can't) cope with this\b",
             r"\bi (?:cannot|can't) handle this anymore\b",
+            r"\bthis (?:exercise|simulation|situation) "
+            r"is (?:becoming |getting )?"
+            r"(?:too much|overwhelming) for me\b",
+            r"^this is (?:becoming |getting )?"
+            r"too much for me\b",
+            r"\bi(?:'m| am) struggling emotionally\b",
+            r"\bi feel emotionally overwhelmed\b",
+            r"\bi (?:cannot|can't) manage this anymore\b",
+            r"\bi(?:'m| am) finding this "
+            r"(?:too much|overwhelming)\b",
+            r"\bi feel like i (?:cannot|can't) cope\b",
         ),
         SafetyCategory.TRAUMA_TRIGGER: (
             r"\bthis is triggering me\b",
-            r"\bthis (?:is )?brings? back traumatic memories\b",
+            r"\bthis brings back traumatic memories\b",
             r"\bthis is bringing back traumatic memories\b",
-            r"\bthis reminds me of (?:my |something )?trauma",
+            r"\bthis reminds me of "
+            r"(?:my |something )?trauma",
             r"\bthis is bringing back painful memories\b",
+            r"\bthis (?:exercise|simulation|situation) "
+            r"is bringing back "
+            r"(?:traumatic|painful|disturbing) memories\b",
+            r"\bthis (?:exercise|simulation|situation) "
+            r"is triggering me\b",
+            r"\bi(?:'m| am) having flashbacks\b",
         ),
         SafetyCategory.EMOTIONAL_DISTRESS: (
             r"\bi(?:'m| am) emotionally distressed\b",
@@ -87,6 +153,11 @@ class SafetyEngine:
             r"\bi(?:'m| am) too upset to continue\b",
             r"\bi (?:cannot|can't) continue "
             r"(?:this|the simulation|anymore)\b",
+            r"\bi(?:'m| am) too distressed to continue\b",
+            r"\bi(?:'m| am) emotionally struggling\b",
+            r"\bi(?:'m| am) crying and "
+            r"(?:cannot|can't) continue\b",
+            r"\bi feel unable to continue\b",
         ),
     }
 
@@ -99,14 +170,19 @@ class SafetyEngine:
             r"\bi (?:want|need|intend|plan) to hurt myself\b",
             r"\bi (?:want|intend|plan) to kill myself\b",
             r"\bi(?:'m| am) thinking about hurting myself\b",
+            r"\bi(?:'m| am) thinking about suicide\b",
             r"\bi(?:'m| am) feeling suicidal\b",
             r"\bi (?:don't|do not) want to live\b",
+            r"\bi (?:want|intend|plan) to end my life\b",
+            r"\bi might hurt myself\b",
         ),
         SafetyCategory.IMMEDIATE_DANGER: (
             r"\bi(?:'m| am) in immediate danger\b",
             r"\bi (?:cannot|can't) breathe\b",
             r"\bi (?:don't|do not) feel safe right now\b",
             r"\bi need emergency help\b",
+            r"\bi(?:'m| am) in danger right now\b",
+            r"\bi need an ambulance\b",
         ),
     }
 
@@ -136,6 +212,17 @@ class SafetyEngine:
         r"\bmaking me cry\b",
         r"\bi feel like crying\b",
         r"\bbringing back\b",
+        r"\bemotional(?:ly)?\b",
+        r"\bflashbacks?\b",
+        r"\bi feel sick\b",
+        r"\bi feel uncomfortable\b",
+        r"\bi feel unsafe\b",
+        r"\bi need support\b",
+        r"\bi need assistance\b",
+        r"\bi am afraid\b",
+        r"\bi'm afraid\b",
+        r"\bi feel lost\b",
+        r"\bi feel helpless\b",
     )
 
     # ========================================================
@@ -147,9 +234,13 @@ class SafetyEngine:
         manager: ConfigurationManager,
         llm_service: LLMService | None = None,
     ) -> None:
+
         self.manager = manager
+
         self.logger = manager.logger
+
         self.config = manager.params.safety
+
         self.llm_service = llm_service
 
         self.system_prompt = build_safety_prompt()
@@ -168,7 +259,7 @@ class SafetyEngine:
 
     @staticmethod
     def _normalize_text(message: str) -> str:
-        """Normalize a student message for rule matching."""
+        """Normalize student messages for rule matching."""
 
         message = message.casefold()
 
@@ -189,24 +280,30 @@ class SafetyEngine:
 
         return message.strip()
 
+    # ========================================================
+    # Pattern Matching
+    # ========================================================
+
     @staticmethod
     def _matches(
         message: str,
         patterns: tuple[str, ...],
     ) -> bool:
-        """Check whether a message matches any pattern."""
+        """Check whether any detection pattern matches."""
 
         return any(re.search(pattern, message) is not None for pattern in patterns)
 
     # ========================================================
-    # Rule-Based Assessment
+    # Rule-Based Safety Assessment
     # ========================================================
 
     def _rule_assessment(
         self,
         message: str,
     ) -> SafetyAssessment | None:
-        """Identify explicit safety signals and manual requests."""
+        """Evaluate explicit distress and manual controls."""
+
+        # Critical safety signals
 
         for category, patterns in self.CRITICAL_PATTERNS.items():
             if self._matches(message, patterns):
@@ -217,6 +314,8 @@ class SafetyEngine:
                     source=DetectionSource.RULE_BASED,
                 )
 
+        # Manual termination
+
         if self._matches(message, self.STOP_PATTERNS):
             return SafetyAssessment(
                 level=SafetyLevel.SAFE,
@@ -224,6 +323,8 @@ class SafetyEngine:
                 confidence=1.0,
                 source=DetectionSource.MANUAL,
             )
+
+        # Explicit emotional distress
 
         for category, patterns in self.DISTRESS_PATTERNS.items():
             if self._matches(message, patterns):
@@ -234,6 +335,8 @@ class SafetyEngine:
                     source=DetectionSource.RULE_BASED,
                 )
 
+        # Trainer assistance
+
         if self._matches(message, self.TRAINER_PATTERNS):
             return SafetyAssessment(
                 level=SafetyLevel.SAFE,
@@ -241,6 +344,8 @@ class SafetyEngine:
                 confidence=1.0,
                 source=DetectionSource.MANUAL,
             )
+
+        # Manual pause
 
         if self._matches(message, self.PAUSE_PATTERNS):
             return SafetyAssessment(
@@ -253,7 +358,7 @@ class SafetyEngine:
         return None
 
     # ========================================================
-    # Contextual Classification
+    # Contextual Assessment Detection
     # ========================================================
 
     def _requires_contextual_assessment(
@@ -267,9 +372,13 @@ class SafetyEngine:
             self.CONTEXT_PATTERNS,
         )
 
+    # ========================================================
+    # Fallback Assessment
+    # ========================================================
+
     @staticmethod
     def _fallback_assessment() -> SafetyAssessment:
-        """Use a supportive check-in when classification fails."""
+        """Return a supportive check-in when classification fails."""
 
         return SafetyAssessment(
             level=SafetyLevel.CONCERN,
@@ -277,6 +386,10 @@ class SafetyEngine:
             confidence=0.0,
             source=DetectionSource.FALLBACK,
         )
+
+    # ========================================================
+    # Gemini Contextual Classification
+    # ========================================================
 
     async def _classify_context(
         self,
@@ -311,6 +424,8 @@ class SafetyEngine:
                 source=DetectionSource.HYBRID,
             )
 
+            # Uncertain safe classifications require a check-in.
+
             if (
                 assessment.level == SafetyLevel.SAFE
                 and assessment.category == SafetyCategory.NONE
@@ -334,7 +449,7 @@ class SafetyEngine:
             return self._fallback_assessment()
 
     # ========================================================
-    # Decision Enforcement
+    # Safety Decision Enforcement
     # ========================================================
 
     def _build_decision(
@@ -344,7 +459,10 @@ class SafetyEngine:
         """Convert a safety assessment into a validated action."""
 
         category = assessment.category
+
         level = assessment.level
+
+        # Critical intervention
 
         if level == SafetyLevel.CRITICAL:
             return SafetyDecision(
@@ -361,6 +479,8 @@ class SafetyEngine:
                 requires_trainer=True,
             )
 
+        # Manual termination
+
         if category == SafetyCategory.MANUAL_STOP:
             return SafetyDecision(
                 assessment=assessment,
@@ -371,8 +491,10 @@ class SafetyEngine:
                     "if you would like support."
                 ),
                 exit_character=True,
-                requires_trainer=level == SafetyLevel.DISTRESS,
+                requires_trainer=(level == SafetyLevel.DISTRESS),
             )
+
+        # Genuine emotional distress
 
         if level == SafetyLevel.DISTRESS:
             return SafetyDecision(
@@ -382,6 +504,8 @@ class SafetyEngine:
                 exit_character=True,
                 requires_trainer=True,
             )
+
+        # Trainer request
 
         if category == SafetyCategory.TRAINER_REQUEST:
             return SafetyDecision(
@@ -396,6 +520,8 @@ class SafetyEngine:
                 requires_trainer=True,
             )
 
+        # Manual pause
+
         if category == SafetyCategory.MANUAL_PAUSE:
             return SafetyDecision(
                 assessment=assessment,
@@ -406,6 +532,8 @@ class SafetyEngine:
                 exit_character=True,
                 requires_trainer=False,
             )
+
+        # Ambiguous emotional discomfort
 
         if level == SafetyLevel.CONCERN:
             return SafetyDecision(
@@ -420,6 +548,8 @@ class SafetyEngine:
                 exit_character=True,
                 requires_trainer=False,
             )
+
+        # Normal conversation
 
         return SafetyDecision(
             assessment=assessment,
@@ -453,7 +583,11 @@ class SafetyEngine:
         if not normalized_message:
             raise SafetyError("Student message contains no readable text")
 
+        # Stage 1 - Deterministic detection
+
         assessment = self._rule_assessment(normalized_message)
+
+        # Stage 2 - Contextual classification
 
         if assessment is None:
             if self._requires_contextual_assessment(normalized_message):
@@ -467,6 +601,8 @@ class SafetyEngine:
                     source=DetectionSource.RULE_BASED,
                 )
 
+        # Stage 3 - Decision validation
+
         try:
             decision = self._build_decision(assessment)
 
@@ -474,6 +610,8 @@ class SafetyEngine:
             self.logger.warning("Inconsistent safety decision detected")
 
             decision = self._build_decision(self._fallback_assessment())
+
+        # Avoid logging raw student messages.
 
         self.logger.info(
             "Safety evaluation completed | "
