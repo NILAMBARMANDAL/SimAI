@@ -29,8 +29,8 @@ speech_to_text:
   language: en
 
 text_to_speech:
-  provider: null
-  voice_id: null
+  provider: google
+  voice_id: Gacrux
   voice_gender: female
   allow_voice_switching: false
   allow_system_voice_fallback: false
