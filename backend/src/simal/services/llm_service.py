@@ -4,6 +4,7 @@ import time
 import httpx
 from google import genai
 from google.genai import errors, types
+from pydantic import BaseModel
 
 from simal.config.configuration import ConfigurationManager
 from simal.entity.llm_entity import LLMResponse, TokenUsage
@@ -51,6 +52,10 @@ class LLMService:
             self.model,
         )
 
+    # ========================================================
+    # Token Usage Extraction
+    # ========================================================
+
     @staticmethod
     def _extract_token_usage(response) -> TokenUsage:
         """Extract token usage from the Gemini response."""
@@ -66,12 +71,56 @@ class LLMService:
             total_tokens=usage.total_token_count,
         )
 
+    # ========================================================
+    # Generation Configuration
+    # ========================================================
+
+    def _build_generation_config(
+        self,
+        system_prompt: str,
+        response_schema: type[BaseModel] | None = None,
+    ) -> types.GenerateContentConfig:
+        """Build Gemini generation settings."""
+
+        return types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            temperature=self.params.temperature,
+            max_output_tokens=self.params.max_output_tokens,
+            response_mime_type=(
+                "application/json" if response_schema is not None else "text/plain"
+            ),
+            response_json_schema=(
+                response_schema.model_json_schema()
+                if response_schema is not None
+                else None
+            ),
+        )
+
+    # ========================================================
+    # Response Generation
+    # ========================================================
+
     async def generate_response(
         self,
         system_prompt: str,
         user_message: str,
+        response_schema: type[BaseModel] | None = None,
     ) -> LLMResponse:
-        """Generate an asynchronous language model response."""
+        """
+        Generate a plain-text or structured JSON response.
+
+        Args:
+            system_prompt: Instructions for the language model.
+            user_message: Input supplied by the user.
+            response_schema: Optional Pydantic output schema.
+
+        Returns:
+            LLMResponse containing generated text, token usage,
+            latency and request attempts.
+
+        Raises:
+            LLMError: If input is invalid or generation fails.
+        """
 
         if not system_prompt.strip():
             raise LLMError("System prompt cannot be empty")
@@ -83,17 +132,18 @@ class LLMService:
 
         max_attempts = self.params.max_retries + 1
 
+        generation_config = self._build_generation_config(
+            system_prompt=system_prompt,
+            response_schema=response_schema,
+        )
+
         for attempt in range(1, max_attempts + 1):
             try:
                 async with asyncio.timeout(self.params.timeout_seconds):
                     response = await self.client.aio.models.generate_content(
                         model=self.model,
                         contents=user_message,
-                        config=types.GenerateContentConfig(
-                            system_instruction=system_prompt,
-                            temperature=self.params.temperature,
-                            max_output_tokens=(self.params.max_output_tokens),
-                        ),
+                        config=generation_config,
                     )
 
                 text = response.text
@@ -114,10 +164,15 @@ class LLMService:
                 )
 
                 self.logger.info(
-                    "LLM request completed | latency=%.3fs | tokens=%s | attempts=%d",
+                    "LLM request completed | "
+                    "latency=%.3fs | "
+                    "tokens=%s | "
+                    "attempts=%d | "
+                    "structured=%s",
                     latency,
                     usage.total_tokens,
                     attempt,
+                    response_schema is not None,
                 )
 
                 return result
@@ -147,15 +202,26 @@ class LLMService:
             if attempt < max_attempts:
                 delay = 2 ** (attempt - 1)
 
+                self.logger.info(
+                    "Retrying LLM request in %s seconds",
+                    delay,
+                )
+
                 await asyncio.sleep(delay)
 
         raise LLMError(f"LLM request failed after {max_attempts} attempts")
 
+    # ========================================================
+    # Resource Cleanup
+    # ========================================================
+
     async def close(self) -> None:
         """Release Gemini client resources."""
 
-        await self.client.aio.aclose()
+        try:
+            await self.client.aio.aclose()
 
-        self.client.close()
+        finally:
+            self.client.close()
 
         self.logger.info("LLM service closed successfully")
