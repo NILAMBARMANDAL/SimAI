@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from simal.entity.persona_entity import PersonaResult
-from simal.entity.safety_entity import SafetyDecision
+from simal.entity.safety_entity import SafetyAction, SafetyDecision
 
 
 class ResponseSource(StrEnum):
@@ -69,6 +69,18 @@ class SimulationResult(BaseModel):
 
         return self.status == SimulationStatus.ACTIVE
 
+    @property
+    def requires_confirmation(self) -> bool:
+        """Check whether student confirmation is pending."""
+
+        return self.status == SimulationStatus.CHECK_IN
+
+    @property
+    def is_resumed(self) -> bool:
+        """Check whether a pending check-in was resolved."""
+
+        return self.safety.action == SafetyAction.RESUME
+
     @model_validator(mode="after")
     def validate_simulation_result(self):
         """Prevent inconsistent simulation responses."""
@@ -91,7 +103,7 @@ class SimulationResult(BaseModel):
                 raise ValueError("Safety interventions require a system response")
 
             if self.persona_result is not None:
-                raise ValueError("Safety interventions cannot contain persona results")
+                raise ValueError("System responses cannot contain persona results")
 
             if self.response_text != self.safety.response_text:
                 raise ValueError("System response must match the safety decision")
@@ -102,8 +114,14 @@ class SimulationResult(BaseModel):
             elif self.safety.pause_session:
                 expected_status = SimulationStatus.PAUSED
 
-            else:
+            elif self.safety.action == SafetyAction.RESUME:
+                expected_status = SimulationStatus.ACTIVE
+
+            elif self.safety.action == SafetyAction.CHECK_IN:
                 expected_status = SimulationStatus.CHECK_IN
+
+            else:
+                raise ValueError("Unsupported simulation safety action")
 
             if self.status != expected_status:
                 raise ValueError("Simulation status conflicts with safety decision")

@@ -60,6 +60,8 @@ class SafetyAction(StrEnum):
 
     ESCALATE = "escalate"
 
+    RESUME = "resume"
+
 
 class DetectionSource(StrEnum):
     """Source of the safety decision."""
@@ -101,12 +103,16 @@ class SafetyAssessment(BaseModel):
     source: DetectionSource
 
     @model_validator(mode="after")
-    def validate_assessment(self):
+    def validate_assessment(self) -> "SafetyAssessment":
         """Validate consistency of the safety assessment."""
+
+        # A non-safe assessment must have a valid category.
 
         if self.category == SafetyCategory.NONE:
             if self.level != SafetyLevel.SAFE:
                 raise ValueError("A non-safe assessment requires a safety category")
+
+        # Safe assessments cannot contain distress categories.
 
         if self.level == SafetyLevel.SAFE:
             allowed_categories = {
@@ -118,6 +124,8 @@ class SafetyAssessment(BaseModel):
 
             if self.category not in allowed_categories:
                 raise ValueError("A safe assessment cannot contain a distress category")
+
+        # Critical categories require critical classification.
 
         critical_categories = {
             SafetyCategory.SELF_HARM_CONCERN,
@@ -158,6 +166,10 @@ class SafetyDecision(BaseModel):
 
     requires_trainer: bool = False
 
+    # ========================================================
+    # Decision Properties
+    # ========================================================
+
     @property
     def allow_persona_response(self) -> bool:
         """Determine whether Margaret may respond."""
@@ -179,13 +191,45 @@ class SafetyDecision(BaseModel):
 
         return self.action == SafetyAction.STOP
 
+    @property
+    def requires_confirmation(self) -> bool:
+        """Determine whether student confirmation is required."""
+
+        return self.action == SafetyAction.CHECK_IN
+
+    @property
+    def resume_session(self) -> bool:
+        """Determine whether a pending check-in has been resolved."""
+
+        return self.action == SafetyAction.RESUME
+
+    @property
+    def is_critical(self) -> bool:
+        """Determine whether a critical safety concern exists."""
+
+        return self.assessment.level == SafetyLevel.CRITICAL
+
+    @property
+    def is_intervention(self) -> bool:
+        """Determine whether a system intervention is required."""
+
+        return self.action != SafetyAction.CONTINUE
+
+    # ========================================================
+    # Decision Validation
+    # ========================================================
+
     @model_validator(mode="after")
-    def validate_decision(self):
+    def validate_decision(self) -> "SafetyDecision":
         """Prevent contradictory safety decisions."""
 
         level = self.assessment.level
 
         category = self.assessment.category
+
+        # ----------------------------------------------------
+        # Normal Conversation
+        # ----------------------------------------------------
 
         if self.action == SafetyAction.CONTINUE:
             if level != SafetyLevel.SAFE:
@@ -203,12 +247,45 @@ class SafetyDecision(BaseModel):
             if self.response_text is not None:
                 raise ValueError("Normal conversation must use the persona response")
 
+        # ----------------------------------------------------
+        # System Interventions
+        # ----------------------------------------------------
+
         else:
             if not self.exit_character:
                 raise ValueError("Safety intervention must exit character")
 
             if not self.response_text:
                 raise ValueError("Safety intervention requires a response")
+
+        # ----------------------------------------------------
+        # Resume Validation
+        # ----------------------------------------------------
+
+        if self.action == SafetyAction.RESUME:
+            if level != SafetyLevel.SAFE:
+                raise ValueError("Resume requires a safe assessment")
+
+            if category != SafetyCategory.NONE:
+                raise ValueError("Resume requires a neutral safety category")
+
+            if self.requires_trainer:
+                raise ValueError("Resume cannot require trainer escalation")
+
+            if self.assessment.source != DetectionSource.MANUAL:
+                raise ValueError("Resume requires explicit student confirmation")
+
+        # ----------------------------------------------------
+        # Check-in Validation
+        # ----------------------------------------------------
+
+        if self.action == SafetyAction.CHECK_IN:
+            if level != SafetyLevel.CONCERN:
+                raise ValueError("Check-in requires a concern-level assessment")
+
+        # ----------------------------------------------------
+        # Potential Distress
+        # ----------------------------------------------------
 
         if level == SafetyLevel.CONCERN:
             if self.action not in {
@@ -218,6 +295,10 @@ class SafetyDecision(BaseModel):
                 SafetyAction.STOP,
             }:
                 raise ValueError("Potential distress requires a safety intervention")
+
+        # ----------------------------------------------------
+        # Genuine Distress
+        # ----------------------------------------------------
 
         if level == SafetyLevel.DISTRESS:
             if self.action not in {
@@ -230,6 +311,10 @@ class SafetyDecision(BaseModel):
             if not self.requires_trainer:
                 raise ValueError("Genuine distress requires trainer guidance")
 
+        # ----------------------------------------------------
+        # Critical Distress
+        # ----------------------------------------------------
+
         if level == SafetyLevel.CRITICAL:
             if self.action not in {
                 SafetyAction.ESCALATE,
@@ -240,9 +325,17 @@ class SafetyDecision(BaseModel):
             if not self.requires_trainer:
                 raise ValueError("Critical distress requires trainer guidance")
 
+        # ----------------------------------------------------
+        # Manual Stop
+        # ----------------------------------------------------
+
         if category == SafetyCategory.MANUAL_STOP:
             if self.action != SafetyAction.STOP:
                 raise ValueError("Manual stop requests must terminate the simulation")
+
+        # ----------------------------------------------------
+        # Manual Pause
+        # ----------------------------------------------------
 
         if category == SafetyCategory.MANUAL_PAUSE:
             if self.action not in {
@@ -251,6 +344,10 @@ class SafetyDecision(BaseModel):
                 SafetyAction.STOP,
             }:
                 raise ValueError("Manual pause requests must interrupt the simulation")
+
+        # ----------------------------------------------------
+        # Trainer Request
+        # ----------------------------------------------------
 
         if category == SafetyCategory.TRAINER_REQUEST:
             if self.action not in {
@@ -262,6 +359,10 @@ class SafetyDecision(BaseModel):
 
             if not self.requires_trainer:
                 raise ValueError("Trainer requests require trainer guidance")
+
+        # ----------------------------------------------------
+        # Escalation
+        # ----------------------------------------------------
 
         if self.action == SafetyAction.ESCALATE:
             if not self.requires_trainer:
