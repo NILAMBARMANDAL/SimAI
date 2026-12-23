@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+
+# Testing
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+.vite/
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary audio
+temp/
+recordings/
+*.tmp
+
+# Operating system
+.DS_Store
+Thumbs.db
