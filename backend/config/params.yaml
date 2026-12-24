@@ -156,3 +156,10 @@ feedback:
   include_conversation_evidence: true
 
   max_output_tokens: 1024
+
+tts:
+  enabled: true
+  development_mode: true
+  model: gemini-3.8-flash-tts
+  timeout_seconds: 20.0
+  rate_limit_cooldown_seconds: 60
