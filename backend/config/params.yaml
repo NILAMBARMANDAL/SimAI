@@ -117,7 +117,7 @@ memory:
 llm:
   temperature: 0.7
   max_output_tokens: 1024
-  timeout_seconds: 10.0
+  timeout_seconds: 20.0
   max_retries: 1
   
 conversation:

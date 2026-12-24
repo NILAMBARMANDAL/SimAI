@@ -70,8 +70,12 @@ class SpeechToTextService:
 
         self.validator = AudioValidator(manager)
 
+        # Accept accidental surrounding whitespace or a pasted dotenv assignment.
+        key = api_key.get_secret_value().strip().removeprefix("GROQ_API_KEY=").strip()
+        if len(key) >= 2 and key[0] == key[-1] and key[0] in ("'", '"'):
+            key = key[1:-1].strip()
         self.client = AsyncGroq(
-            api_key=api_key.get_secret_value(),
+            api_key=key,
             timeout=self.timeout_seconds,
             max_retries=0,
         )
@@ -118,7 +122,9 @@ class SpeechToTextService:
         text = getattr(response, "text", None)
 
         if not isinstance(text, str) or not text.strip():
-            raise SpeechToTextError("No speech was recognised in the audio")
+            raise SpeechToTextError(
+                "No speech was recognised in the audio", reason="empty"
+            )
 
         text = text.strip()
 
@@ -172,6 +178,8 @@ class SpeechToTextService:
 
         upload_filename = f"audio.{metadata.audio_format}"
 
+        status = None
+        reason = "unknown"
         for attempt in range(1, max_attempts + 1):
             try:
                 async with asyncio.timeout(self.timeout_seconds):
@@ -208,9 +216,14 @@ class SpeechToTextService:
                 return result
 
             except APIStatusError as error:
+                status = error.status_code
+                reason = "provider"
+                self.logger.warning(
+                    "STT request rejected | status=%d | attempt=%d", status, attempt
+                )
                 if error.status_code not in self.RETRYABLE_STATUS_CODES:
                     raise SpeechToTextError(
-                        f"Groq API error: {error.status_code}"
+                        f"Groq API error: {status}", status=status, reason=reason
                     ) from None
 
                 self.logger.warning(
@@ -222,7 +235,9 @@ class SpeechToTextService:
             except (
                 TimeoutError,
                 APIConnectionError,
-            ):
+            ) as exc:
+                status = None
+                reason = "timeout" if isinstance(exc, TimeoutError) else "connection"
                 self.logger.warning(
                     "STT connection failure or timeout | attempt=%d",
                     attempt,
@@ -245,7 +260,9 @@ class SpeechToTextService:
                 await asyncio.sleep(delay)
 
         raise SpeechToTextError(
-            f"Speech recognition failed after {max_attempts} attempts"
+            f"Speech recognition failed after {max_attempts} attempts",
+            status=status,
+            reason=reason,
         )
 
     # ========================================================

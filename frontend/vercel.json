@@ -1,0 +1,13 @@
+{
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "headers": [
+    {"source": "/(.*)", "headers": [
+      {"key": "Permissions-Policy", "value": "microphone=(self),camera=(),geolocation=()"},
+      {"key": "X-Content-Type-Options", "value": "nosniff"},
+      {"key": "Referrer-Policy", "value": "no-referrer"}
+    ]}
+  ]
+}

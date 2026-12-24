@@ -321,3 +321,34 @@ async def test_service_close(
     mock_client.aio.aclose.assert_awaited_once()
 
     mock_client.close.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_empty_reply_recovers(service, mock_client, mock_response, monkeypatch):
+    monkeypatch.setattr("simal.services.llm_service.asyncio.sleep", AsyncMock())
+    mock_client.aio.models.generate_content.side_effect = [
+        SimpleNamespace(text=""),
+        mock_response,
+    ]
+    result = await service.generate_response("Fictional simulation", "Hello")
+    assert result.attempts == 2
+    assert result.text == mock_response.text
+
+
+@pytest.mark.asyncio
+async def test_exhausted_timeout_preserves_cause(service, mock_client, monkeypatch):
+    monkeypatch.setattr("simal.services.llm_service.asyncio.sleep", AsyncMock())
+    mock_client.aio.models.generate_content.side_effect = TimeoutError()
+    with pytest.raises(LLMError) as info:
+        await service.generate_response("Simulation", "Hello")
+    assert isinstance(info.value.__cause__, TimeoutError)
+
+
+@pytest.mark.asyncio
+async def test_quota_failure_is_not_retried(service, mock_client):
+    error = errors.APIError(429, {"error": {"code": 429, "message": "quota"}})
+    mock_client.aio.models.generate_content.side_effect = error
+    with pytest.raises(LLMError) as info:
+        await service.generate_response("Simulation", "Hello")
+    assert info.value.__cause__ is error
+    mock_client.aio.models.generate_content.assert_awaited_once()

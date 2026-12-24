@@ -1,0 +1,80 @@
+name: SimAI
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main, deploy/simai, "feature/**", "fix/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: simai-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install uv==0.13.15
+      - run: uv sync --locked
+      - run: uv run --locked ruff check src tests
+      - run: uv run --locked ruff format --check src tests
+      - run: uv run --locked python -m pytest -q
+      - run: docker build -t simai-ci .
+      - name: Offline container smoke test
+        run: |
+          docker run -d --name api -p 127.0.0.1:10000:10000 -e GEMINI_API_KEY=fake-ci-key -e GROQ_API_KEY=fake-ci-key -e TTS_DEVELOPMENT_MODE=true simai-ci
+          trap 'docker logs api && docker rm -f api' EXIT
+          curl -fsS --retry 12 --retry-all-errors --max-time 5 --retry-delay 2 http://127.0.0.1:10000/health
+          curl -fsS -o /dev/null -X POST http://127.0.0.1:10000/api/v1/sessions
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://simai-margaret-api.onrender.com' }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: site
+          path: frontend/dist
+          retention-days: 3
+  space:
+    needs: [backend, frontend]
+    if: github.ref == 'refs/heads/deploy/simai' && github.event_name != 'pull_request' && vars.HF_SPACE_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: site
+          path: frontend/dist
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install 'huggingface_hub>=1,<2'
+      - run: python deploy/publish_space.py
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}

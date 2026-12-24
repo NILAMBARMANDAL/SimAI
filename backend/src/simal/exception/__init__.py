@@ -13,6 +13,13 @@ class LLMError(SimAlError):
 class SpeechToTextError(SimAlError):
     """Raised when speech transcription fails."""
 
+    def __init__(
+        self, message: str, *, status: int | None = None, reason: str = "unknown"
+    ):
+        super().__init__(message)
+        self.provider_status = status
+        self.reason = reason
+
 
 class TextToSpeechError(SimAlError):
     """Raised when speech generation fails."""

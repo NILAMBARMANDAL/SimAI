@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: simai-margaret-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: deploy/simai
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGINS
+        value: https://simai-margaret.vercel.app,https://nilambar1-simai.static.hf.space
+      - key: TTS_DEVELOPMENT_MODE
+        value: "false"
