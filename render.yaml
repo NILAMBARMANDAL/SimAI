@@ -17,9 +17,7 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
-      - key: DEMO_ACCESS_CODE
-        generateValue: true
       - key: FRONTEND_ORIGINS
-        value: https://localhost.invalid
+        value: https://simai-margaret.vercel.app,https://nilambar1-simai.static.hf.space
       - key: TTS_DEVELOPMENT_MODE
         value: "false"
