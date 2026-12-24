@@ -31,6 +31,14 @@ class SpeechFallbackReason(StrEnum):
     NETWORK_ERROR = "network_error"
     GENERATION_FAILED = "generation_failed"
 
+    RATE_LIMITED = "rate_limited"
+
+    COOLDOWN_ACTIVE = "cooldown_active"
+
+    DEVELOPMENT_MODE = "development_mode"
+
+    DISABLED = "disabled"
+
 
 class SpeechGenerationResult(BaseModel):
     """Validated speech generation result for Margaret."""
