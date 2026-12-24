@@ -1,26 +1,17 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from simal.api.lifespan import lifespan
+from simal.api.routes import router
 from simal.config.configuration import ConfigurationManager
-
-# ============================================================
-# Application Configuration
-# ============================================================
-
-manager = ConfigurationManager()
-
-config = manager.config
-
-logger = manager.logger
-
-
-# ============================================================
-# FastAPI Application
-# ============================================================
 
 
 def create_app() -> FastAPI:
-    """Create and configure the SimAI application."""
+    """Create the SimAI application."""
+
+    manager = ConfigurationManager()
+
+    config = manager.config
 
     application = FastAPI(
         title=config.app.name,
@@ -31,11 +22,10 @@ def create_app() -> FastAPI:
         debug=config.app.debug,
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
-    # ========================================================
-    # Cross-Origin Resource Sharing
-    # ========================================================
+    application.state.manager = manager
 
     application.add_middleware(
         CORSMiddleware,
@@ -43,27 +33,14 @@ def create_app() -> FastAPI:
             str(origin).rstrip("/") for origin in config.frontend.allowed_origins
         ],
         allow_credentials=False,
-        allow_methods=[
-            "GET",
-            "POST",
-            "OPTIONS",
-        ],
-        allow_headers=[
-            "Content-Type",
-            "Accept",
-        ],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
-    # ========================================================
-    # Root Endpoint
-    # ========================================================
+    application.include_router(router)
 
-    @application.get(
-        "/",
-        tags=["Application"],
-    )
+    @application.get("/", tags=["Application"])
     async def root() -> dict:
-        """Return basic application information."""
 
         return {
             "application": config.app.name,
@@ -72,16 +49,8 @@ def create_app() -> FastAPI:
             "documentation": "/docs",
         }
 
-    # ========================================================
-    # Health Check
-    # ========================================================
-
-    @application.get(
-        "/health",
-        tags=["Health"],
-    )
+    @application.get("/health", tags=["Health"])
     async def health_check() -> dict:
-        """Confirm that the API is running."""
 
         return {
             "status": "healthy",
@@ -89,11 +58,7 @@ def create_app() -> FastAPI:
             "version": config.app.version,
         }
 
-    logger.info(
-        "FastAPI application initialized | application=%s | version=%s",
-        config.app.name,
-        config.app.version,
-    )
+    manager.logger.info("FastAPI application initialized")
 
     return application
 
