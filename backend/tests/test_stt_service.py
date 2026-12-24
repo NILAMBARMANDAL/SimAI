@@ -647,12 +647,13 @@ async def test_invalid_transcription_response(
         language="English",
     )
 
-    with pytest.raises(SpeechToTextError):
+    with pytest.raises(SpeechToTextError) as info:
         await service.transcribe(
             audio_bytes=valid_audio,
             filename="recording.wav",
         )
 
+    assert info.value.provider_status is None
     groq_client.audio.transcriptions.create.assert_awaited_once()
 
 
@@ -812,12 +813,13 @@ async def test_non_retryable_api_errors(
 
     groq_client.audio.transcriptions.create.side_effect = create_api_error(status_code)
 
-    with pytest.raises(SpeechToTextError):
+    with pytest.raises(SpeechToTextError) as info:
         await service.transcribe(
             audio_bytes=valid_audio,
             filename="recording.wav",
         )
 
+    assert info.value.provider_status == status_code
     groq_client.audio.transcriptions.create.assert_awaited_once()
 
 

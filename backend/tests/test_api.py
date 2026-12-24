@@ -355,9 +355,23 @@ async def test_invalid_audio(client, services):
 
 
 @pytest.mark.asyncio
-async def test_stt_failure(client, services):
+@pytest.mark.parametrize(
+    "provider,reason,expected",
+    [
+        (None, "unknown", 502),
+        (401, "provider", 503),
+        (403, "provider", 503),
+        (429, "provider", 429),
+        (400, "provider", 422),
+        (None, "empty", 422),
+        (None, "timeout", 504),
+    ],
+)
+async def test_stt_failure(client, services, provider, reason, expected):
 
-    services.voice.process_audio.side_effect = SpeechToTextError("Provider unavailable")
+    services.voice.process_audio.side_effect = SpeechToTextError(
+        "private payload", status=provider, reason=reason
+    )
 
     response = await client.post(
         f"/api/v1/sessions/{uuid4()}/audio",
@@ -370,7 +384,8 @@ async def test_stt_failure(client, services):
         },
     )
 
-    assert response.status_code == 502
+    assert response.status_code == expected
+    assert "private payload" not in response.text
 
 
 # ============================================================

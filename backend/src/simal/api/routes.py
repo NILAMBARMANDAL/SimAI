@@ -183,9 +183,30 @@ async def process_audio(
         ) from error
 
     except SpeechToTextError as error:
+        status = error.provider_status
+        if status in (401, 403):
+            raise HTTPException(
+                503, "Speech provider denied access. Please type your message."
+            ) from error
+        if status == 429:
+            raise HTTPException(
+                429, "Speech recognition is rate limited. Wait or type your message."
+            ) from error
+        if error.reason == "empty":
+            raise HTTPException(
+                422, "No speech detected. Try recording again."
+            ) from error
+        if status in (400, 413, 415, 422):
+            raise HTTPException(
+                422,
+                "Speech provider could not process this recording. Try a shorter clip or type.",
+            ) from error
+        if error.reason in ("connection", "timeout") or status in (408, 504):
+            raise HTTPException(
+                504, "Speech service did not respond. Try again or type your message."
+            ) from error
         raise HTTPException(
-            status_code=502,
-            detail="Speech recognition is unavailable",
+            502, "Speech recognition is unavailable. Please type your message."
         ) from error
 
     except SessionError as error:
