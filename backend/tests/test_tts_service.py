@@ -109,6 +109,16 @@ def manager():
         ),
     )
 
+    manager.params = SimpleNamespace(
+        tts=SimpleNamespace(
+            enabled=True,
+            development_mode=False,
+            model="gemini-3.8-flash-tts",
+            timeout_seconds=20.0,
+            rate_limit_cooldown_seconds=60,
+        )
+    )
+
     manager.settings = SimpleNamespace(
         gemini_api_key=SecretStr("fake-test-api-key"),
     )
@@ -838,3 +848,217 @@ async def test_closed_service_rejects_requests(
         await service.generate_speech(**speech_input)
 
     gemini_client.aio.interactions.create.assert_not_awaited()
+
+
+# ============================================================
+# TTS Reliability Tests
+# ============================================================
+
+
+@pytest.mark.asyncio
+async def test_tts_development_mode(manager, gemini_client):
+
+    manager.params.tts.development_mode = True
+
+    service = TextToSpeechService(manager)
+
+    try:
+        result = await service.generate_speech(
+            text="Good morning Alex.",
+            emotion=Emotion("calm"),
+            voice_style=VoiceStyle("natural"),
+        )
+
+        assert result.is_fallback
+        assert not result.has_audio
+        assert result.attempts == 0
+        assert result.text == "Good morning Alex."
+        assert result.fallback_reason == SpeechFallbackReason.DEVELOPMENT_MODE
+
+        gemini_client.aio.interactions.create.assert_not_awaited()
+
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_tts_disabled(manager, gemini_client):
+
+    manager.params.tts.enabled = False
+
+    service = TextToSpeechService(manager)
+
+    try:
+        result = await service.generate_speech(
+            text="I would like my tea.",
+            emotion=Emotion("calm"),
+            voice_style=VoiceStyle("natural"),
+        )
+
+        assert result.is_fallback
+        assert result.attempts == 0
+        assert result.fallback_reason == SpeechFallbackReason.DISABLED
+
+        gemini_client.aio.interactions.create.assert_not_awaited()
+
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_tts_rate_limit_detection(service, gemini_client):
+
+    error = RuntimeError("Rate limit exceeded")
+    error.status_code = 429
+
+    gemini_client.aio.interactions.create.side_effect = error
+
+    result = await service.generate_speech(
+        text="Please give me a moment.",
+        emotion=Emotion("calm"),
+        voice_style=VoiceStyle("natural"),
+    )
+
+    assert result.is_fallback
+    assert result.fallback_reason == SpeechFallbackReason.RATE_LIMITED
+    assert result.attempts == 1
+    assert result.audio_bytes is None
+    assert result.text == "Please give me a moment."
+    assert service.cooldown_remaining > 0
+
+    gemini_client.aio.interactions.create.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_tts_cooldown_prevents_requests(service, gemini_client):
+
+    error = RuntimeError("Rate limit exceeded")
+    error.status_code = 429
+
+    gemini_client.aio.interactions.create.side_effect = error
+
+    arguments = {
+        "text": "Thank you, dear.",
+        "emotion": Emotion("calm"),
+        "voice_style": VoiceStyle("natural"),
+    }
+
+    first = await service.generate_speech(**arguments)
+    second = await service.generate_speech(**arguments)
+    third = await service.generate_speech(**arguments)
+
+    assert first.fallback_reason == SpeechFallbackReason.RATE_LIMITED
+
+    assert second.fallback_reason == SpeechFallbackReason.COOLDOWN_ACTIVE
+    assert third.fallback_reason == SpeechFallbackReason.COOLDOWN_ACTIVE
+
+    assert second.attempts == 0
+    assert third.attempts == 0
+
+    assert gemini_client.aio.interactions.create.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_tts_cooldown_recovery(
+    service,
+    gemini_client,
+    valid_audio,
+):
+
+    error = RuntimeError("Rate limit exceeded")
+    error.status_code = 429
+
+    gemini_client.aio.interactions.create.side_effect = [
+        error,
+        create_response(valid_audio),
+    ]
+
+    arguments = {
+        "text": "I feel much better now.",
+        "emotion": Emotion("calm"),
+        "voice_style": VoiceStyle("natural"),
+    }
+
+    first = await service.generate_speech(**arguments)
+
+    assert first.fallback_reason == SpeechFallbackReason.RATE_LIMITED
+
+    # Simulate cooldown expiry without waiting 60 seconds.
+
+    service._cooldown_until = 0.0
+
+    second = await service.generate_speech(**arguments)
+
+    assert second.has_audio
+    assert not second.is_fallback
+    assert second.fallback_reason is None
+    assert second.voice_id == "Gacrux"
+
+    assert gemini_client.aio.interactions.create.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_tts_retry_after_respected(service, gemini_client):
+
+    error = RuntimeError("Rate limit exceeded")
+    error.status_code = 429
+    error.response = SimpleNamespace(
+        headers={"Retry-After": "120"},
+    )
+
+    gemini_client.aio.interactions.create.side_effect = error
+
+    result = await service.generate_speech(
+        text="May I finish my tea?",
+        emotion=Emotion("calm"),
+        voice_style=VoiceStyle("natural"),
+    )
+
+    assert result.fallback_reason == SpeechFallbackReason.RATE_LIMITED
+
+    assert 115 < service.cooldown_remaining <= 120
+
+
+@pytest.mark.asyncio
+async def test_development_mode_without_api_key(manager, gemini_client):
+
+    manager.params.tts.development_mode = True
+
+    manager.settings.gemini_api_key = None
+
+    service = TextToSpeechService(manager)
+
+    try:
+        result = await service.generate_speech(
+            text="Good morning.",
+            emotion=Emotion("calm"),
+            voice_style=VoiceStyle("natural"),
+        )
+
+        assert result.fallback_reason == SpeechFallbackReason.DEVELOPMENT_MODE
+        assert result.attempts == 0
+        assert service.client is None
+
+        gemini_client.aio.interactions.create.assert_not_awaited()
+
+    finally:
+        await service.close()
+
+
+def test_successful_generation_requires_attempt():
+
+    with pytest.raises(ValidationError):
+        create_result(attempts=0)
+
+
+def test_skipped_generation_requires_zero_attempts():
+
+    with pytest.raises(ValidationError):
+        create_result(
+            status=SpeechGenerationStatus.TEXT_ONLY,
+            audio_bytes=None,
+            audio_format=None,
+            duration_seconds=None,
+            attempts=1,
+            fallback_reason=SpeechFallbackReason.DEVELOPMENT_MODE,
+        )
