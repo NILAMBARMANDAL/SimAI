@@ -18,11 +18,11 @@ The health endpoint reports simulation_ready only after local client initializat
 
 ## Vercel
 
-Import this GitHub repository, set the root to frontend, select Vite, and use deploy/simai as the production branch. Set VITE_API_URL to the Render HTTPS origin without /api or a trailing slash. Redeploy after changes. The frontend uses native fetch and WebM capture in Chrome. Use the preferred production domain in Render CORS, not an ephemeral preview address.
+Import this GitHub repository, set the root to frontend, select Vite, and use deploy/simai as the production branch. By default this build uses https://simai-margaret-api.onrender.com. To override, set VITE_API_URL to the Render HTTPS origin without /api or a trailing slash. Redeploy after changes. The frontend uses native fetch and WebM capture in Chrome. Use the preferred production domain in Render CORS, not an ephemeral preview address.
 
 ## Hugging Face
 
-Create a dedicated static Space. In GitHub Settings → Secrets and variables → Actions add repository variables HF_SPACE_ID (owner/space) and VITE_API_URL (the same Render origin). Add HF_TOKEN as a repository secret with write access only to that Space. Run SimAI in the Actions tab on deploy/simai. The job uploads just the compiled site, portrait and Space metadata. It replaces previous JS and CSS in that dedicated Space. Open the direct hf.space URL if embedded microphone access is unavailable.
+Create a dedicated static Space. In GitHub Settings → Secrets and variables → Actions add repository variables HF_SPACE_ID (owner/space) and optionally VITE_API_URL (to override the Render origin). Add HF_TOKEN as a repository secret with write access only to that Space. Run SimAI in the Actions tab on deploy/simai. The job uploads just the compiled site, portrait and Space metadata. It replaces previous JS and CSS in that dedicated Space. Open the direct hf.space URL if embedded microphone access is unavailable.
 
 ## Verification and recovery
 

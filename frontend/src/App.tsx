@@ -50,7 +50,7 @@ type Reply = {
 type Line = { name: string; text: string };
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const origin = (
-  import.meta.env.VITE_API_URL || (local ? "http://127.0.0.1:8000" : "")
+  import.meta.env.VITE_API_URL || (local ? "http://127.0.0.1:8000" : "https://simai-margaret-api.onrender.com")
 ).replace(/\/+$/, "");
 const api = origin + "/api/v1/sessions";
 const protectedDemo = !local || !!import.meta.env.VITE_API_URL;
