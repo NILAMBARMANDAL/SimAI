@@ -36,83 +36,135 @@ class TextToSpeechService:
         self,
         manager: ConfigurationManager,
         *,
-        timeout_seconds: float = 20.0,
+        timeout_seconds: float | None = None,
     ) -> None:
+        """Initialize Margaret's speech generation service."""
 
         self.manager = manager
-
         self.logger = manager.logger
-
         self.config = manager.config.text_to_speech
+        self.params = manager.params.tts
 
-        if timeout_seconds <= 0:
-            raise ConfigurationError("TTS timeout must be positive")
-
-        self.timeout_seconds = timeout_seconds
-
-        self._validate_configuration()
-
-        api_key = manager.settings.gemini_api_key
-
-        if api_key is None or not api_key.get_secret_value().strip():
-            raise ConfigurationError("Gemini API key is missing")
-
-        self.model = self.MODEL
-
+        self.provider = self.config.provider
+        self.model = self.params.model
         self.voice_id = manager.get_voice_id()
 
-        self.provider = self.REQUIRED_PROVIDER
+        self.enabled = self.params.enabled
+        self.development_mode = self.params.development_mode
 
-        self.validator = AudioValidator(manager)
+        self.timeout_seconds = (
+            self.params.timeout_seconds if timeout_seconds is None else timeout_seconds
+        )
 
+        self.cooldown_seconds = self.params.rate_limit_cooldown_seconds
+
+        self._cooldown_until = 0.0
         self._closed = False
+        self.client = None
 
-        self.client = genai.Client(
-            api_key=api_key.get_secret_value(),
-            http_options=types.HttpOptions(
-                api_version="v1beta",
-                timeout=int(self.timeout_seconds * 1000),
-                retry_options=types.HttpRetryOptions(
-                    attempts=1,
-                ),
-            ),
-        )
+        if self.provider != "google":
+            raise ConfigurationError("Unsupported TTS provider")
 
-        self.logger.info(
-            "TTS service initialized | provider=%s | model=%s | voice=%s",
-            self.provider,
-            self.model,
-            self.voice_id,
-        )
-
-    # ========================================================
-    # Configuration Validation
-    # ========================================================
-
-    def _validate_configuration(self) -> None:
-        """Enforce Margaret's approved voice configuration."""
-
-        if self.config.provider != self.REQUIRED_PROVIDER:
-            raise ConfigurationError("Unsupported text-to-speech provider")
-
-        if self.manager.get_voice_id() != self.REQUIRED_VOICE:
-            raise ConfigurationError("Margaret requires the approved Gacrux voice")
+        if self.voice_id != self.REQUIRED_VOICE:
+            raise ConfigurationError("Invalid Margaret voice identity")
 
         if self.config.voice_gender != "female":
             raise ConfigurationError("Margaret requires a female voice")
 
         if self.config.allow_voice_switching:
-            raise ConfigurationError("Voice switching must remain disabled")
+            raise ConfigurationError("Voice switching is prohibited")
 
         if self.config.allow_system_voice_fallback:
-            raise ConfigurationError("System voice fallback must remain disabled")
+            raise ConfigurationError("System voice fallback is prohibited")
 
         if self.config.fallback_mode != "text_only":
-            raise ConfigurationError("Only text-only fallback is permitted")
+            raise ConfigurationError("Invalid TTS fallback mode")
 
-    # ========================================================
-    # Input Validation
-    # ========================================================
+        if not 0 < self.timeout_seconds <= 120:
+            raise ConfigurationError("Invalid TTS timeout")
+
+        self.validator = AudioValidator(manager)
+
+        if self.enabled and not self.development_mode:
+            api_key = manager.settings.gemini_api_key
+
+            if not api_key or not api_key.get_secret_value().strip():
+                raise ConfigurationError("Gemini API key is missing")
+
+            self.client = genai.Client(
+                api_key=api_key.get_secret_value(),
+                http_options=types.HttpOptions(
+                    api_version="v1beta",
+                    timeout=max(1, int(self.timeout_seconds * 1000)),
+                    retry_options=types.HttpRetryOptions(
+                        attempts=1,
+                    ),
+                ),
+            )
+
+        self.logger.info(
+            "TTS initialized | model=%s | voice=%s | enabled=%s | development=%s",
+            self.model,
+            self.voice_id,
+            self.enabled,
+            self.development_mode,
+        )
+
+    @property
+    def cooldown_remaining(self) -> float:
+        """Return remaining cooldown in seconds."""
+
+        return max(
+            0.0,
+            self._cooldown_until - time.monotonic(),
+        )
+
+    @staticmethod
+    def _is_rate_limit_error(error: Exception) -> bool:
+        """Recognize provider rate-limit errors."""
+
+        response = getattr(error, "response", None)
+
+        codes = (
+            getattr(error, "status_code", None),
+            getattr(error, "code", None),
+            getattr(response, "status_code", None),
+        )
+
+        return (
+            any(str(code) == "429" for code in codes)
+            or type(error).__name__ == "RateLimitError"
+        )
+
+    def _activate_cooldown(self, error: Exception) -> None:
+        """Temporarily suspend speech generation requests."""
+
+        delay = float(self.cooldown_seconds)
+
+        response = getattr(error, "response", None)
+        headers = getattr(response, "headers", {}) or {}
+
+        retry_after = headers.get("Retry-After")
+
+        if retry_after is not None:
+            try:
+                value = float(retry_after)
+
+                if 0 < value <= 86400:
+                    delay = max(delay, value)
+
+            except (TypeError, ValueError):
+                pass
+
+        self._cooldown_until = max(
+            self._cooldown_until,
+            time.monotonic() + delay,
+        )
+
+        self.logger.warning(
+            "TTS rate limit reached | cooldown=%.1fs",
+            delay,
+        )
 
     @staticmethod
     def _validate_text(text: str) -> str:
@@ -209,7 +261,16 @@ class TextToSpeechService:
             audio_format=None,
             duration_seconds=None,
             latency_seconds=round(latency, 3),
-            attempts=1,
+            attempts=(
+                0
+                if reason
+                in {
+                    SpeechFallbackReason.DISABLED,
+                    SpeechFallbackReason.DEVELOPMENT_MODE,
+                    SpeechFallbackReason.COOLDOWN_ACTIVE,
+                }
+                else 1
+            ),
             fallback_reason=reason,
         )
 
@@ -279,6 +340,28 @@ class TextToSpeechService:
         if not isinstance(voice_style, VoiceStyle):
             raise TextToSpeechError("Invalid Margaret voice style")
 
+        start_time = time.perf_counter()
+
+        skip_reason = None
+
+        if not self.enabled:
+            skip_reason = SpeechFallbackReason.DISABLED
+
+        elif self.development_mode:
+            skip_reason = SpeechFallbackReason.DEVELOPMENT_MODE
+
+        elif self.cooldown_remaining > 0:
+            skip_reason = SpeechFallbackReason.COOLDOWN_ACTIVE
+
+        if skip_reason is not None:
+            return self._build_fallback(
+                text=text,
+                emotion=emotion,
+                voice_style=voice_style,
+                reason=skip_reason,
+                start_time=start_time,
+            )
+
         voice_prompt = build_voice_prompt(
             emotion=emotion,
             voice_style=voice_style,
@@ -311,16 +394,23 @@ class TextToSpeechService:
                 start_time=start_time,
             )
 
-        except errors.APIError:
-            return self._build_fallback(
-                text=text,
-                emotion=emotion,
-                voice_style=voice_style,
-                reason=SpeechFallbackReason.API_ERROR,
-                start_time=start_time,
-            )
-
         except Exception as error:
+            if self._is_rate_limit_error(error):
+                self._activate_cooldown(error)
+                reason = SpeechFallbackReason.RATE_LIMITED
+
+            elif type(error).__name__ == "APITimeoutError":
+                reason = SpeechFallbackReason.TIMEOUT
+
+            elif type(error).__name__ == "APIConnectionError":
+                reason = SpeechFallbackReason.NETWORK_ERROR
+
+            elif isinstance(error, errors.APIError):
+                reason = SpeechFallbackReason.API_ERROR
+
+            else:
+                reason = SpeechFallbackReason.GENERATION_FAILED
+
             self.logger.warning(
                 "TTS provider request failed | error_type=%s",
                 type(error).__name__,
@@ -330,7 +420,7 @@ class TextToSpeechService:
                 text=text,
                 emotion=emotion,
                 voice_style=voice_style,
-                reason=SpeechFallbackReason.GENERATION_FAILED,
+                reason=reason,
                 start_time=start_time,
             )
 
@@ -397,17 +487,17 @@ class TextToSpeechService:
     # ========================================================
 
     async def close(self) -> None:
-        """Release Gemini client resources."""
+        """Release speech generation resources."""
 
         if self._closed:
             return
 
-        try:
-            await self.client.aio.aclose()
+        self._closed = True
 
-        finally:
-            self.client.close()
-
-            self._closed = True
+        if self.client is not None:
+            try:
+                await self.client.aio.aclose()
+            finally:
+                self.client.close()
 
         self.logger.info("TTS service closed successfully")

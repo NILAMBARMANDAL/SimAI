@@ -91,7 +91,7 @@ class SpeechGenerationResult(BaseModel):
 
     attempts: int = Field(
         default=1,
-        ge=1,
+        ge=0,
     )
 
     fallback_reason: SpeechFallbackReason | None = None
@@ -141,6 +141,18 @@ class SpeechGenerationResult(BaseModel):
     @model_validator(mode="after")
     def validate_generation_result(self):
         """Prevent inconsistent speech generation results."""
+
+        skipped_request = self.fallback_reason in {
+            SpeechFallbackReason.DEVELOPMENT_MODE,
+            SpeechFallbackReason.DISABLED,
+            SpeechFallbackReason.COOLDOWN_ACTIVE,
+        }
+
+        if skipped_request and self.attempts != 0:
+            raise ValueError("Skipped requests require zero attempts")
+
+        if not skipped_request and self.attempts < 1:
+            raise ValueError("Provider requests require at least one attempt")
 
         if self.status == SpeechGenerationStatus.SUCCESS:
             if not self.audio_bytes:
