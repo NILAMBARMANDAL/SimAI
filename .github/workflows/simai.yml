@@ -32,11 +32,10 @@ jobs:
       - run: docker build -t simai-ci .
       - name: Offline container smoke test
         run: |
-          docker run -d --name api -p 127.0.0.1:10000:10000 -e GEMINI_API_KEY=fake-ci-key -e GROQ_API_KEY=fake-ci-key -e DEMO_ACCESS_CODE=ci-only-do-not-use -e TTS_DEVELOPMENT_MODE=true simai-ci
+          docker run -d --name api -p 127.0.0.1:10000:10000 -e GEMINI_API_KEY=fake-ci-key -e GROQ_API_KEY=fake-ci-key -e TTS_DEVELOPMENT_MODE=true simai-ci
           trap 'docker logs api && docker rm -f api' EXIT
           curl -fsS --retry 12 --retry-all-errors --max-time 5 --retry-delay 2 http://127.0.0.1:10000/health
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10000/api/v1/sessions)" = 401
-          curl -fsS -o /dev/null -H 'X-Demo-Code: ci-only-do-not-use' -X POST http://127.0.0.1:10000/api/v1/sessions
+          curl -fsS -o /dev/null -X POST http://127.0.0.1:10000/api/v1/sessions
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 8

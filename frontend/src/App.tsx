@@ -53,7 +53,7 @@ const origin = (
   import.meta.env.VITE_API_URL || (local ? "http://127.0.0.1:8000" : "https://simai-margaret-api.onrender.com")
 ).replace(/\/+$/, "");
 const api = origin + "/api/v1/sessions";
-const protectedDemo = !local || !!import.meta.env.VITE_API_URL;
+
 const clock = (s: number) =>
   [Math.floor(s / 60), s % 60].map((x) => String(x).padStart(2, "0")).join(":");
 const label = (s: string) => s.replaceAll("_", " ");
@@ -105,7 +105,7 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [id, setId] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
-  const [code, setCode] = useState("");
+
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -187,10 +187,7 @@ export default function App() {
         action === "start" ? api : api + "/" + id + "/" + action,
         {
           method: "POST",
-          headers: {
-            ...(text ? { "Content-Type": "application/json" } : {}),
-            ...(code ? { "X-Demo-Code": code.trim() } : {}),
-          },
+          headers: text ? { "Content-Type": "application/json" } : undefined,
           redirect: "error",
           body: text ? JSON.stringify({ message: body }) : body,
           signal: AbortSignal.timeout(90000),
@@ -365,23 +362,11 @@ export default function App() {
                 <HeartHandshake />
                 Ask permission and respect her decision.
               </div>
-              {protectedDemo && (
-                <label className="access">
-                  Demo access code
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="Provided by the presenter"
-                  />
-                </label>
-              )}
               {!origin && (
                 <p role="alert">Set VITE_API_URL and rebuild the frontend.</p>
               )}
               <button
-                disabled={!origin || !!busy || (protectedDemo && !code.trim())}
+                disabled={!origin || !!busy}
                 onClick={() => send("start")}
               >
                 {busy || "Start conversation"}

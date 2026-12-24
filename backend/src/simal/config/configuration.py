@@ -28,7 +28,6 @@ class EnvironmentSettings(BaseSettings):
 
     app_env: str = "development"
     frontend_origins: str = ""
-    demo_access_code: SecretStr | None = None
     tts_development_mode: bool | None = None
 
     gemini_api_key: SecretStr | None = None

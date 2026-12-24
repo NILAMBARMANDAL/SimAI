@@ -1,7 +1,6 @@
 """Hosted demo boundary. All provider credentials stay server-side."""
 
 import os
-from secrets import compare_digest
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -12,10 +11,6 @@ from fastapi.responses import JSONResponse
 def configure_hosting(app: FastAPI, manager) -> None:
     settings = manager.settings
     production = settings.app_env.lower() == "production" or bool(os.getenv("RENDER"))
-    password = settings.demo_access_code
-    code = password.get_secret_value().strip().encode() if password else b""
-    if production and len(code) < 16:
-        raise RuntimeError("Set DEMO_ACCESS_CODE to at least 16 characters")
     origins = [
         item.strip().rstrip("/")
         for item in settings.frontend_origins.split(",")
@@ -45,15 +40,8 @@ def configure_hosting(app: FastAPI, manager) -> None:
         manager.params = manager.params.model_copy(update={"tts": updated})
 
     @app.middleware("http")
-    async def protect_demo(request: Request, call_next):
+    async def limit_uploads(request: Request, call_next):
         if request.url.path.startswith("/api/"):
-            if code and not compare_digest(
-                request.headers.get("x-demo-code", "").encode(), code
-            ):
-                return JSONResponse(
-                    {"detail": "Enter the correct demo code to continue."},
-                    status_code=401,
-                )
             size = request.headers.get("content-length")
             limit = manager.config.audio.max_file_size_mb * 1024 * 1024 + 65536
             if size and (not size.isdecimal() or len(size) > 12 or int(size) > limit):
@@ -62,11 +50,10 @@ def configure_hosting(app: FastAPI, manager) -> None:
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    # CORS runs before the access check so browsers can preflight.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept", "X-Demo-Code"],
+        allow_headers=["Content-Type", "Accept"],
     )
