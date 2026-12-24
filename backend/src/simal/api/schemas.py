@@ -61,3 +61,15 @@ class ConversationResponse(APIModel):
     latency_seconds: float = Field(ge=0)
 
     feedback: dict | None = None
+
+
+class SessionControlResponse(APIModel):
+    """Response returned by manual session controls."""
+
+    session_id: UUID
+
+    status: Literal["paused", "terminated"]
+
+    message: str
+
+    feedback: dict | None = None

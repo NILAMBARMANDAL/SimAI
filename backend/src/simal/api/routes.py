@@ -15,11 +15,13 @@ from simal.api.dependencies import (
 )
 from simal.api.schemas import (
     ConversationResponse,
+    SessionControlResponse,
     SessionResponse,
     TextMessageRequest,
 )
 from simal.exception import (
     AudioValidationError,
+    FeedbackError,
     SafetyError,
     SessionError,
     SpeechToTextError,
@@ -200,3 +202,88 @@ async def process_audio(
 
     finally:
         await audio.close()
+
+
+# ============================================================
+# Pause Simulation
+# ============================================================
+
+
+@router.post(
+    "/sessions/{session_id}/pause",
+    response_model=SessionControlResponse,
+)
+async def pause_session(
+    session_id: UUID,
+    services: Services,
+) -> SessionControlResponse:
+    """Pause the current simulation."""
+
+    try:
+        services.simulation.pause_session(
+            session_id=session_id,
+        )
+
+    except SessionError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="Session is unavailable or already paused",
+        ) from error
+
+    return SessionControlResponse(
+        session_id=session_id,
+        status="paused",
+        message=(
+            "The simulation has been paused. "
+            "You can speak with your trainer before continuing."
+        ),
+    )
+
+
+# ============================================================
+# Complete Simulation
+# ============================================================
+
+
+@router.post(
+    "/sessions/{session_id}/end",
+    response_model=SessionControlResponse,
+)
+async def end_session(
+    session_id: UUID,
+    services: Services,
+) -> SessionControlResponse:
+    """Complete the simulation and return educational feedback."""
+
+    try:
+        feedback = await services.simulation.complete_session(
+            session_id=session_id,
+        )
+
+    except SessionError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="Session is unavailable or has already ended",
+        ) from error
+
+    except FeedbackError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Educational feedback is unavailable",
+        ) from error
+
+    if feedback.session_id != session_id:
+        raise HTTPException(
+            status_code=500,
+            detail="Feedback session mismatch",
+        )
+
+    return SessionControlResponse(
+        session_id=session_id,
+        status="terminated",
+        message="The simulation has ended.",
+        feedback=feedback.model_dump(
+            mode="json",
+            exclude={"token_usage"},
+        ),
+    )
