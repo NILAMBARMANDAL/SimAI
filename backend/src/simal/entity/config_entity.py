@@ -455,11 +455,33 @@ class ApplicationConfig(BaseConfig):
 # ============================================================
 
 
+class TTSParams(BaseConfig):
+    """Speech generation and reliability parameters."""
+
+    enabled: bool = True
+
+    development_mode: bool = True
+
+    model: Literal["gemini-3.8-flash-tts"] = "gemini-3.8-flash-tts"
+
+    timeout_seconds: float = Field(
+        default=20.0,
+        gt=0,
+        le=120,
+    )
+
+    rate_limit_cooldown_seconds: PositiveInt = Field(
+        default=60,
+        le=86400,
+    )
+
+
 class SimulationParams(BaseConfig):
     character: CharacterConfig
     emotion: EmotionConfig
     memory: MemoryConfig
     llm: LLMParams
+    tts: TTSParams = Field(default_factory=TTSParams)
     conversation: ConversationConfig
     safety: SafetyConfig
     feedback: FeedbackConfig

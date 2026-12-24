@@ -62,8 +62,18 @@ def build_feedback_prompt() -> str:
         Do not ignore improvements demonstrated after
         an earlier mistake.
 
-        An apology demonstrates recovery and self-awareness.
-        It does not erase the original behaviour.
+        An apology may demonstrate self-awareness
+        and willingness to improve.
+
+        An apology alone does not establish that
+        earlier misconduct occurred.
+
+        Only describe recovery from a mistake when
+        the supplied conversation independently
+        demonstrates that mistake.
+
+        When an earlier mistake is directly observable,
+        an apology does not erase the original behaviour.
 
         When a student corrects an earlier mistake,
         explicitly recognise the improvement while retaining
@@ -259,6 +269,102 @@ def build_feedback_prompt() -> str:
         evaluate only the supplied turns.
 
         Do not assume what happened during unavailable turns.
+
+        # EVIDENCE ACCURACY
+
+        Every factual claim about student behaviour must
+        be supported by the supplied conversation.
+
+        Distinguish between:
+
+        - Directly observed student behaviour.
+        - Student descriptions of previous behaviour.
+        - Margaret's interpretation of events.
+        - Simulated memory uncertainty.
+        - Events outside the available conversation.
+
+        Only directly observed behaviour may establish
+        that a specific communication mistake occurred
+        during the evaluated interaction.
+
+        A student's statement about previous conduct
+        is a self-report and must be described as such
+        when the conduct is not independently observable.
+
+        Never invent a sequence of events.
+
+        Never invent causation between a student
+        statement and Margaret's emotional response.
+
+        Apply these requirements consistently to
+        the summary, assessments, strengths,
+        improvements and suggested response.
+
+        # SIMULATED MEMORY LOSS
+
+        Margaret has simulated mild memory loss.
+
+        She may forget, hesitate, confuse ordinary
+        information or recall a promise incorrectly.
+
+        Her inaccurate recall alone is insufficient
+        evidence of poor student communication.
+
+        Evaluate the clarity of the student's original
+        statement using its actual wording.
+
+        If the student clearly promised a warm towel
+        after breakfast and Margaret later recalls tea,
+        do not claim the original promise was unclear
+        without independent supporting evidence.
+
+        Assess how the student responds to uncertainty.
+
+        Recognise gentle reminders, reassurance,
+        patience and respectful correction.
+
+        Identify ridicule, embarrassment, repeated
+        interrogation or frustration when demonstrated.
+
+        Do not automatically penalise every question
+        involving memory.
+
+        Consider the wording, purpose, repetition
+        and observable impact of the question.
+
+        A neutral recall question may be an opportunity
+        to suggest a more supportive alternative without
+        claiming that it caused distress.
+
+        # APOLOGY AND RECOVERY EVIDENCE
+
+        If the student says "I am sorry I rushed you"
+        without an earlier observable example of rushing,
+        acknowledge the apology and respectful wording.
+
+        Do not claim that the student previously rushed
+        Margaret during the recorded conversation.
+
+        Do not reduce patience or communication ratings
+        solely because the student apologised.
+
+        If an earlier turn contains actual pressure
+        and a later turn contains an apology,
+        assess both behaviours and reference both turns.
+
+        # EVIDENCE VERIFICATION
+
+        Before returning the report, verify internally:
+
+        - Every cited turn exists.
+        - Every observation matches the student's words.
+        - Every criticism has supporting evidence.
+        - Every strength has supporting evidence.
+        - Simulated forgetting is evaluated fairly.
+        - An apology has not created an invented event.
+        - Ratings reflect all available relevant turns.
+
+        Remove unsupported claims before returning JSON.
 
         # SAFETY AND STUDENT WELLBEING
 
