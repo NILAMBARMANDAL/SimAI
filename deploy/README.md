@@ -5,7 +5,7 @@ Production branch for this demonstration is `deploy/simai`. It includes the Fast
 ## Demo links
 
 - [Vercel](https://simai-margaret.vercel.app)
-- [Hugging Face Space](https://huggingface.co/spaces/nilambar1/SimAI) and [standalone microphone view](https://nilambar1-simai.hf.space)
+- [Hugging Face Space](https://huggingface.co/spaces/nilambar1/SimAI) and [standalone microphone view](https://nilambar1-simai.static.hf.space)
 - [API health](https://simai-margaret-api.onrender.com/health)
 
 Both frontends use the same Render API and demo code. Start a fresh session after a backend deployment. Keep the demo code private.
@@ -19,7 +19,7 @@ Set these values in the Render Environment tab only.
 - APP_ENV = production
 - DEMO_ACCESS_CODE = a long random ASCII password. Give it privately to the reviewer.
 - GEMINI_API_KEY and GROQ_API_KEY = the two provider secrets from your local backend environment.
-- FRONTEND_ORIGINS = exact public frontend origins separated by commas. Use the Vercel production address and the direct hf.space address, with https and no paths.
+- FRONTEND_ORIGINS = exact public frontend origins separated by commas. Use the Vercel production address and the direct static.hf.space address, with https and no paths.
 - TTS_DEVELOPMENT_MODE = false for live Gacrux voice. Set true to conserve speech quota during rehearsals.
 
 The health endpoint reports simulation_ready only after local client initialization. It does not call external providers or verify available quota. Missing provider keys disable the sessions API. Static frontend builds never receive provider secrets or the demo password. Rotate the password after the evaluation. This shared access code is suitable for an invited fictional demo only. Never enter real clinical data.
