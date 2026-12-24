@@ -467,24 +467,38 @@ class ConversationPipeline:
             is_memory_interaction=(recall is not None or reminder is not None),
         )
 
+        previous_consent = memory.consent_status
+
         response_data = response.model_dump()
 
         response_data["consent_status"] = consent
 
+        # Refusal records are managed exclusively through
+        # validated consent transitions.
+
+        filtered_updates = [
+            update
+            for update in response.memory_updates
+            if update.memory_type != MemoryType.REFUSAL
+        ]
+
         if recall is not None:
             # Prevent simulated guesses from becoming facts.
 
-            response_data["memory_updates"] = []
+            filtered_updates = []
 
         elif reminder is not None:
-            # Reinforce the original memory instead of
-            # storing a duplicate correction.
+            # Reinforce an existing memory without duplicating it.
 
-            response_data["memory_updates"] = [
-                update.model_dump()
-                for update in response.memory_updates
+            filtered_updates = [
+                update
+                for update in filtered_updates
                 if update.memory_type != reminder.memory_type
             ]
+
+        response_data["memory_updates"] = [
+            update.model_dump() for update in filtered_updates
+        ]
 
         validated_response = MargaretResponse.model_validate(response_data)
 
@@ -500,10 +514,14 @@ class ConversationPipeline:
 
         memory_manager.update_memories(validated_response.memory_updates)
 
-        if consent in {
-            ConsentStatus.REFUSED,
-            ConsentStatus.WITHDRAWN,
-        }:
+        if (
+            consent
+            in {
+                ConsentStatus.REFUSED,
+                ConsentStatus.WITHDRAWN,
+            }
+            and consent != previous_consent
+        ):
             refusal_value = (
                 "Margaret withdrew consent for the shower"
                 if consent == ConsentStatus.WITHDRAWN
