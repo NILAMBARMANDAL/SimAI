@@ -2,6 +2,14 @@
 
 Production branch for this demonstration is `deploy/simai`. It includes the FastAPI changes from develop. Work on feature branches, review the checks, then merge into this deployment branch to publish. No changes to main are required.
 
+## Demo links
+
+- [Vercel](https://simai-margaret.vercel.app)
+- [Hugging Face Space](https://huggingface.co/spaces/nilambar1/SimAI) and [standalone microphone view](https://nilambar1-simai.hf.space)
+- [API health](https://simai-margaret-api.onrender.com/health)
+
+Both frontends use the same Render API and demo code. Start a fresh session after a backend deployment. Keep the demo code private.
+
 ## Render API
 
 Run the backend Dockerfile from root directory `backend` with one worker, a health check at `/health` and automatic deployment. The service keeps sessions in memory. A restart or a sleeping free instance can end a session. Give the server time to wake before recording. The blueprint is an alternative to creating the service directly. Do not create both.
@@ -22,11 +30,11 @@ Import this GitHub repository, set the root to frontend, select Vite, and use de
 
 ## Hugging Face
 
-Create a dedicated static Space. In GitHub Settings → Secrets and variables → Actions add repository variables HF_SPACE_ID (owner/space) and optionally VITE_API_URL (to override the Render origin). Add HF_TOKEN as a repository secret with write access only to that Space. Run SimAI in the Actions tab on deploy/simai. The job uploads just the compiled site, portrait and Space metadata. It replaces previous JS and CSS in that dedicated Space. Open the direct hf.space URL if embedded microphone access is unavailable.
+Create a dedicated static Space. In GitHub Settings → Secrets and variables → Actions add repository variables HF_SPACE_ID (owner/space) and optionally VITE_API_URL (to override the Render origin). Add HF_TOKEN as a repository secret with write access only to that Space. Push a reviewed update to deploy/simai to trigger the SimAI workflow. The job uploads just the compiled site, portrait and Space metadata. It replaces previous JS and CSS in that dedicated Space. Open the direct hf.space URL if embedded microphone access is unavailable.
 
 ## Verification and recovery
 
-CI checks locked dependencies, Ruff, pytest, a Docker health and access smoke test with fake keys, and a production React build. The Space job waits for both checks. Native Vercel and Render deploys follow their linked Git branch according to the provider settings. If a release breaks, revert its commit on the deployment branch and redeploy.
+CI checks locked dependencies, Ruff, pytest, a Docker health and access smoke test with fake keys, and a production React build. The Space job waits for both checks. Render tracks deploy/simai directly. The initial Vercel deployment used the compiled frontend. Publish the new build separately until Vercel Git integration is connected. If a release breaks, revert its commit on the deployment branch and redeploy.
 
 For a local run, use Python 3.11 with uv sync --locked in backend, set the two keys in backend/.env and start uv run uvicorn simal.main:app. Use Node 24 and npm ci followed by npm run dev in frontend. Leave VITE_API_URL unset locally. Local TTS development mode is controlled by backend/config/params.yaml.
 
