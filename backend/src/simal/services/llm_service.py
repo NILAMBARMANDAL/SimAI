@@ -137,6 +137,7 @@ class LLMService:
             response_schema=response_schema,
         )
 
+        last_failure: Exception | None = None
         for attempt in range(1, max_attempts + 1):
             try:
                 async with asyncio.timeout(self.params.timeout_seconds):
@@ -149,7 +150,23 @@ class LLMService:
                 text = response.text
 
                 if not text or not text.strip():
-                    raise LLMError("Gemini returned an empty response")
+                    # Retry empty, unblocked completions within the existing budget.
+                    candidates = getattr(response, "candidates", None) or []
+                    finish = (
+                        getattr(candidates[0], "finish_reason", None)
+                        if candidates
+                        else None
+                    )
+                    prompt = getattr(response, "prompt_feedback", None)
+                    if (
+                        attempt == max_attempts
+                        or getattr(prompt, "block_reason", None)
+                        or getattr(finish, "value", finish) not in (None, "STOP")
+                    ):
+                        raise LLMError("Gemini returned an empty response")
+                    self.logger.warning("Empty Gemini reply | attempt=%d", attempt)
+                    await asyncio.sleep(2 ** (attempt - 1))
+                    continue
 
                 latency = time.perf_counter() - start_time
 
@@ -178,8 +195,8 @@ class LLMService:
                 return result
 
             except errors.APIError as error:
+                last_failure = error
                 if error.code not in {
-                    429,
                     500,
                     502,
                     503,
@@ -193,7 +210,8 @@ class LLMService:
                     attempt,
                 )
 
-            except (TimeoutError, httpx.TransportError):
+            except (TimeoutError, httpx.TransportError) as error:
+                last_failure = error
                 self.logger.warning(
                     "LLM network failure or timeout | attempt=%d",
                     attempt,
@@ -209,7 +227,9 @@ class LLMService:
 
                 await asyncio.sleep(delay)
 
-        raise LLMError(f"LLM request failed after {max_attempts} attempts")
+        raise LLMError(
+            f"LLM request failed after {max_attempts} attempts"
+        ) from last_failure
 
     # ========================================================
     # Resource Cleanup

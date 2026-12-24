@@ -22,6 +22,16 @@ async def lifespan(app: FastAPI):
 
     logger = manager.logger
 
+    if manager.settings.app_env == "production" and (
+        not manager.settings.gemini_api_key or not manager.settings.groq_api_key
+    ):
+        logger.warning(
+            "Waiting for provider credentials. Simulation endpoints disabled."
+        )
+        app.state.services = None
+        yield
+        return
+
     logger.info("Starting SimAI application services")
 
     async with AsyncExitStack() as stack:

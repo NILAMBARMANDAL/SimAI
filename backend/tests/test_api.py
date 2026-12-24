@@ -463,3 +463,35 @@ async def test_feedback_session_mismatch(client, services):
     response = await client.post(f"/api/v1/sessions/{uuid4()}/end")
 
     assert response.status_code == 500
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["audio", "text"])
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+async def test_persona_failure_and_recovery(client, services, mode, status):
+    from simal.exception import LLMError, PersonaError
+
+    session = services.sessions.create_session()
+    sid = session.session_id
+    error = PersonaError("private dialogue")
+    wrapped = LLMError("private details")
+    root = TimeoutError() if status == 504 else RuntimeError("private payload")
+    if status in (429, 503):
+        root.code = status
+    wrapped.__cause__ = root
+    error.__cause__ = wrapped
+    method = getattr(services.voice, "process_" + mode)
+    method.side_effect = [error, create_mock_result(sid)]
+    url = f"/api/v1/sessions/{sid}/{mode}"
+    body = (
+        {"files": {"audio": ("sample.webm", b"mock", "audio/webm")}}
+        if mode == "audio"
+        else {"json": {"message": "Hello"}}
+    )
+    origin = "http://localhost:5173"
+    response = await client.post(url, headers={"Origin": origin}, **body)
+    assert response.status_code == status
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.json()["detail"]
+    assert "private" not in response.text
+    assert (await client.post(url, **body)).status_code == 200
